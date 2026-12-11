@@ -24,7 +24,7 @@ use error::Error;
 #[cfg(not(coverage))]
 use ipc::{AuthMessageType, Request, Response};
 #[cfg(not(coverage))]
-use session::{Session, SessionClass};
+use session::{InitiateRequest, Session, SessionClass};
 #[cfg(not(coverage))]
 use terminal::Terminal;
 use terminal::TerminalMode;
@@ -383,15 +383,15 @@ fn start_session_direct(
     request: DirectSessionRequest<'_>,
 ) -> Result<Session, Error> {
     let mut session = Session::spawn()?;
-    session.initiate(
-        request.service,
-        request.class,
-        request.user,
-        false,
-        &runtime.term_mode,
-        runtime.source_profile,
-        &runtime.sock_path,
-    )?;
+    session.initiate(InitiateRequest {
+        service: request.service.to_string(),
+        class: request.class,
+        user: request.user.to_string(),
+        authenticate: false,
+        tty: runtime.term_mode.clone(),
+        source_profile: runtime.source_profile,
+        greetd_sock: runtime.sock_path.clone(),
+    })?;
 
     while session.get_auth_prompt()?.is_some() {
         session.respond(None)?;
@@ -416,11 +416,7 @@ fn start_greeter(runtime: &Runtime) -> Result<Session, Error> {
 fn handle_client(mut stream: UnixStream, context: &mut ClientContext<'_>) -> Result<(), Error> {
     let mut session: Option<Session> = None;
 
-    loop {
-        let Some(request) = Request::read_from(&mut stream)? else {
-            break;
-        };
-
+    while let Some(request) = Request::read_from(&mut stream)? {
         let response = handle_request(request, &mut session, context)?;
         response.write_to(&mut stream)?;
     }
@@ -452,15 +448,15 @@ fn create_session_response(
     cancel_session(session);
 
     let mut new_session = Session::spawn()?;
-    new_session.initiate(
-        &context.runtime.pam_service,
-        SessionClass::User,
-        &username,
-        true,
-        &context.runtime.term_mode,
-        context.runtime.source_profile,
-        &context.runtime.sock_path,
-    )?;
+    new_session.initiate(InitiateRequest {
+        service: context.runtime.pam_service.clone(),
+        class: SessionClass::User,
+        user: username.clone(),
+        authenticate: true,
+        tty: context.runtime.term_mode.clone(),
+        source_profile: context.runtime.source_profile,
+        greetd_sock: context.runtime.sock_path.clone(),
+    })?;
 
     let response = auth_prompt_response(&mut new_session)?;
     *session = Some(new_session);

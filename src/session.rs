@@ -43,14 +43,28 @@ pub enum WorkerResponse {
 }
 
 #[derive(Debug)]
-struct InitiateRequest {
-    service: String,
-    class: SessionClass,
-    user: String,
-    authenticate: bool,
-    tty: TerminalMode,
-    source_profile: bool,
-    greetd_sock: String,
+pub(crate) struct InitiateRequest {
+    pub(crate) service: String,
+    pub(crate) class: SessionClass,
+    pub(crate) user: String,
+    pub(crate) authenticate: bool,
+    pub(crate) tty: TerminalMode,
+    pub(crate) source_profile: bool,
+    pub(crate) greetd_sock: String,
+}
+
+impl From<InitiateRequest> for WorkerRequest {
+    fn from(request: InitiateRequest) -> Self {
+        WorkerRequest::Initiate {
+            service: request.service,
+            class: request.class,
+            user: request.user,
+            authenticate: request.authenticate,
+            tty: request.tty,
+            source_profile: request.source_profile,
+            greetd_sock: request.greetd_sock,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -86,26 +100,8 @@ impl Session {
         }
     }
 
-    pub fn initiate(
-        &mut self,
-        service: &str,
-        class: SessionClass,
-        user: &str,
-        authenticate: bool,
-        tty: &TerminalMode,
-        source_profile: bool,
-        greetd_sock: &str,
-    ) -> Result<(), Error> {
-        let request = WorkerRequest::Initiate {
-            service: service.into(),
-            class,
-            user: user.into(),
-            authenticate,
-            tty: tty.clone(),
-            source_profile,
-            greetd_sock: greetd_sock.into(),
-        };
-        send_msg(&self.sock, &request)
+    pub fn initiate(&mut self, request: InitiateRequest) -> Result<(), Error> {
+        send_msg(&self.sock, &WorkerRequest::from(request))
     }
 
     pub fn get_auth_prompt(&mut self) -> Result<Option<(String, bool)>, Error> {
